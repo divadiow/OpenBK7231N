@@ -363,11 +363,19 @@ void net_interface_deregister_ipv6_callback(void *intrfc_handle)
 }
 #endif
 
+/* Called from task context. Adjacent netifapi calls take their own lock. */
+static void net_set_status_from_task(struct netif *iface, netif_status_callback_fn callback)
+{
+	LOCK_TCPIP_CORE();
+	netif_set_status_callback(iface, callback);
+	UNLOCK_TCPIP_CORE();
+}
+
 void net_interface_dhcp_stop(void *intrfc_handle)
 {
 	struct interface *if_handle = (struct interface *)intrfc_handle;
 	netifapi_dhcp_stop(&if_handle->netif);
-	netif_set_status_callback(&if_handle->netif, NULL);
+	net_set_status_from_task(&if_handle->netif, NULL);
 }
 
 void sta_ip_down(void)
@@ -379,7 +387,7 @@ void sta_ip_down(void)
 		sta_ip_start_flag = 0;
 		
 		netifapi_netif_set_down(&g_mlan.netif);
-		netif_set_status_callback(&g_mlan.netif, NULL);
+		net_set_status_from_task(&g_mlan.netif, NULL);
 		netifapi_dhcp_stop(&g_mlan.netif);
 	}
 }
@@ -448,7 +456,7 @@ void uap_ip_down(void)
 		uap_ip_start_flag = 0;
 		
 		netifapi_netif_set_down(&g_uap.netif);
-		netif_set_status_callback(&g_uap.netif, NULL);
+		net_set_status_from_task(&g_uap.netif, NULL);
 		dhcp_server_stop();
 	}
 }
@@ -546,7 +554,7 @@ int net_configure_address(struct ipv4_config *addr, void *intrfc_handle)
 	/* De-register previously registered DHCP Callback for correct
 	 * address configuration.
 	 */
-	netif_set_status_callback(&if_handle->netif, NULL);
+	net_set_status_from_task(&if_handle->netif, NULL);
 #ifdef CONFIG_IPV6
 	if (if_handle == &g_mlan) {
 		netif_set_ipv6_status_callback(&if_handle->netif,
@@ -568,7 +576,7 @@ int net_configure_address(struct ipv4_config *addr, void *intrfc_handle)
 		net_configure_dns((struct wlan_ip_config *)addr);
         if (if_handle == &g_mlan)
         {
-		    netif_set_status_callback(&if_handle->netif,
+		    net_set_status_from_task(&if_handle->netif,
 					wm_netif_status_static_callback);
         }
 		break;
@@ -581,7 +589,7 @@ int net_configure_address(struct ipv4_config *addr, void *intrfc_handle)
 		netifapi_netif_set_addr(&if_handle->netif, &if_handle->ipaddr,
 				&if_handle->nmask, &if_handle->gw);
 
-		netif_set_status_callback(&if_handle->netif,
+		net_set_status_from_task(&if_handle->netif,
 					wm_netif_status_callback);
 		netifapi_netif_set_up(&if_handle->netif);
 		netifapi_dhcp_start(&if_handle->netif);
